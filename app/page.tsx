@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Air } from "@/lib/air";
 import type { Plan } from "@/lib/llm";
 import type { HouseholdProfile } from "@/lib/profile";
@@ -16,12 +16,46 @@ type PlanResult = {
   provider: string | null;
 };
 
+const HERO_STEPS = [
+  {
+    num: 1,
+    title: "Live PM2.5 & AQI",
+    description: "Pulls current particulate readings and a 24-hour hourly forecast for any city.",
+    icon: <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />,
+  },
+  {
+    num: 2,
+    title: "Deterministic maths",
+    description: "Computes US AQI band, cigarette analogy, and your cleanest 2-hour window locally.",
+    icon: (
+      <>
+        <path d="M3 3v18h18" />
+        <path d="m19 9-5 5-4-4-3 3" />
+      </>
+    ),
+  },
+  {
+    num: 3,
+    title: "Personalised plan",
+    description: "Turns those facts into routines, indoor air hacks, and swaps in your chosen language.",
+    icon: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+  },
+] as const;
+
 export default function Home() {
   const [res, setRes] = useState<PlanResult | null>(null);
   const [profile, setProfile] = useState<HouseholdProfile | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [theme, setTheme] = useState<"auto" | "light" | "dark">("auto");
+  const [reportSeq, setReportSeq] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   function cycleTheme() {
     const next = theme === "auto" ? "dark" : theme === "dark" ? "light" : "auto";
@@ -34,29 +68,38 @@ export default function Home() {
   }
 
   async function submitPlan(nextProfile: HouseholdProfile, notes?: string) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setBusy(true);
     setErr("");
     setRes(null);
     setProfile(null);
 
-    const r = await fetch("/api/plan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...nextProfile, notes }),
-    }).catch(() => null);
-
-    setBusy(false);
-    if (!r) {
+    try {
+      const r = await fetch("/api/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...nextProfile, notes }),
+        signal: controller.signal,
+      });
+      const j = (await r.json().catch(() => null)) as (PlanResult & { error?: string }) | null;
+      if (r.ok && j) {
+        setRes(j);
+        setProfile(nextProfile);
+        setReportSeq((n) => n + 1);
+      } else {
+        setErr(j?.error ?? "Something went wrong.");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       setErr("Network error — please check your connection and try again.");
-      return;
-    }
-
-    const j = await r.json().catch(() => null);
-    if (r.ok && j) {
-      setRes(j);
-      setProfile(nextProfile);
-    } else {
-      setErr(j?.error ?? "Something went wrong.");
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -133,59 +176,48 @@ export default function Home() {
                     alt="Cartoon illustration of a sunny home corner with fresh air flowing through a window, potted plants, and an air purifier"
                     width={1280}
                     height={720}
+                    decoding="async"
                     className="hero-art"
                   />
                 </div>
               </div>
               <div className="steps-grid">
-                <div className="step-card">
-                  <div className="step-head">
-                    <span className="step-num" aria-hidden="true">
-                      1
-                    </span>
-                    <svg className="step-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
-                    </svg>
+                {HERO_STEPS.map((step) => (
+                  <div className="step-card" key={step.num}>
+                    <div className="step-head">
+                      <span className="step-num" aria-hidden="true">
+                        {step.num}
+                      </span>
+                      <svg
+                        className="step-icon"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        {step.icon}
+                      </svg>
+                    </div>
+                    <h3>{step.title}</h3>
+                    <p>{step.description}</p>
                   </div>
-                  <h3>Live PM2.5 &amp; AQI</h3>
-                  <p>Pulls current particulate readings and a 24-hour hourly forecast for any city.</p>
-                </div>
-                <div className="step-card">
-                  <div className="step-head">
-                    <span className="step-num" aria-hidden="true">
-                      2
-                    </span>
-                    <svg className="step-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M3 3v18h18" />
-                      <path d="m19 9-5 5-4-4-3 3" />
-                    </svg>
-                  </div>
-                  <h3>Deterministic maths</h3>
-                  <p>Computes US AQI band, cigarette analogy, and your cleanest 2-hour window locally.</p>
-                </div>
-                <div className="step-card">
-                  <div className="step-head">
-                    <span className="step-num" aria-hidden="true">
-                      3
-                    </span>
-                    <svg className="step-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
-                    </svg>
-                  </div>
-                  <h3>Personalised plan</h3>
-                  <p>Turns those facts into routines, indoor air hacks, and swaps in your chosen language.</p>
-                </div>
+                ))}
               </div>
             </div>
           )}
 
           {res && (
             <>
-              <AirTelemetryCard air={res.air} facts={res.facts} />
+              <AirTelemetryCard key={`air-${reportSeq}`} air={res.air} facts={res.facts} />
 
               {res.plan ? (
                 <PlanView
-                  key={`${res.air.place}-${res.plan.headline}`}
+                  key={`plan-${reportSeq}`}
                   air={res.air}
                   facts={res.facts}
                   plan={res.plan}
@@ -198,7 +230,7 @@ export default function Home() {
                 </div>
               )}
 
-              {profile && <ChatPanel key={`${profile.city}-${res.air.place}`} profile={profile} />}
+              {profile && <ChatPanel key={`chat-${reportSeq}`} profile={profile} />}
             </>
           )}
         </section>

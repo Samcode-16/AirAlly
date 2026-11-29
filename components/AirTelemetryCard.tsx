@@ -1,25 +1,39 @@
 "use client";
 import { KeyboardEvent, useRef, useState } from "react";
 import type { Air } from "@/lib/air";
-import { aqiBand } from "@/lib/impact";
+import { aqiBand, type Hour } from "@/lib/impact";
+import type { AirFacts } from "@/lib/prompt";
 
-export type AirFacts = {
-  band: string;
-  cigarettes: number;
-  window: { from: string; to: string; avgPm25: number } | null;
-};
+export type { AirFacts };
+
+const PM25_COLORS = [
+  [12, "var(--aqi-0)"],
+  [35.4, "var(--aqi-1)"],
+  [55.4, "var(--aqi-2)"],
+  [150.4, "var(--aqi-3)"],
+  [250.4, "var(--aqi-4)"],
+  [Infinity, "var(--aqi-5)"],
+] as const;
 
 function severityColor(level: number) {
   return `var(--aqi-${Math.min(5, Math.max(0, level))})`;
 }
 
-function barColor(pm25: number, inBestWindow: boolean) {
+export function pm25BarColor(pm25: number, inBestWindow: boolean): string {
   if (inBestWindow) return "var(--accent)";
-  if (pm25 <= 12) return "var(--aqi-0)";
-  if (pm25 <= 35.4) return "var(--aqi-1)";
-  if (pm25 <= 55.4) return "var(--aqi-2)";
-  if (pm25 <= 150.4) return "var(--aqi-3)";
-  return "var(--aqi-4)";
+  const match = PM25_COLORS.find(([max]) => pm25 <= max);
+  return match ? match[1] : "var(--aqi-5)";
+}
+
+export function isHourInWindow(hours: readonly Hour[], index: number, window: AirFacts["window"]): boolean {
+  if (!window) return false;
+  const current = hours[index];
+  if (!current) return false;
+  if (window.from === window.to) return current.time === window.from;
+  return (
+    (current.time === window.from && hours[index + 1]?.time === window.to) ||
+    (current.time === window.to && hours[index - 1]?.time === window.from)
+  );
 }
 
 export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirFacts }) {
@@ -28,6 +42,7 @@ export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirF
 
   const bandInfo = aqiBand(air.aqi);
   const hours = air.hours?.slice(0, 24) ?? [];
+  const activeHour = selectedHour !== null ? hours[selectedHour] : undefined;
   const maxPm25 = hours.length ? Math.max(...hours.map((h) => h.pm25), 25) : 100;
   const gaugePct = Math.min(100, Math.round((air.aqi / 400) * 100));
   const gaugeCirc = 2 * Math.PI * 28;
@@ -126,10 +141,10 @@ export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirF
             <strong>
               Next 24h PM2.5 forecast
               <span aria-live="polite">
-                {selectedHour !== null && hours[selectedHour] && (
+                {activeHour && (
                   <span className="field-hint tabular">
                     {" "}
-                    · {hours[selectedHour].time}: {hours[selectedHour].pm25} µg/m³
+                    · {activeHour.time}: {activeHour.pm25} µg/m³
                   </span>
                 )}
               </span>
@@ -147,8 +162,7 @@ export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirF
           </div>
           <div className="chart-bars" role="group" aria-label="Hourly PM2.5 forecast bars">
             {hours.map((h, i) => {
-              const inWin =
-                !!facts.window && (h.time === facts.window.from || h.time === facts.window.to);
+              const inWin = isHourInWindow(hours, i, facts.window);
               const pct = Math.max(8, Math.round((h.pm25 / maxPm25) * 100));
               return (
                 <button
@@ -171,7 +185,7 @@ export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirF
                     className="bar-fill"
                     style={{
                       height: `${pct}%`,
-                      background: barColor(h.pm25, inWin),
+                      background: pm25BarColor(h.pm25, inWin),
                     }}
                   />
                 </button>

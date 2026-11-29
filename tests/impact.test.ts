@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isHourInWindow, pm25BarColor } from "@/components/AirTelemetryCard";
 import { aqiBand, bestWindow, cigaretteEquivalent } from "@/lib/impact";
 import { buildProviders, extractJsonText, generatePlan } from "@/lib/llm";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("impact", () => {
   it("bands AQI across all threshold boundaries and unsafe inputs", () => {
@@ -39,9 +44,48 @@ describe("llm router", () => {
   const item = { action: "a", why: "w", impact: "i", effort: "e" };
   const ok = JSON.stringify({ headline: "h", routine: [item], indoor: [item], swaps: [item], seekHelpIf: [] });
 
-  it("extracts JSON from markdown code fences case-insensitively", () => {
+  it("extracts JSON from markdown code fences case-insensitively and surrounding prose", () => {
     expect(extractJsonText('```JSON\n{"a":1}\n```')).toBe('{"a":1}');
     expect(extractJsonText('```\n{"a":1}\n```')).toBe('{"a":1}');
+    expect(extractJsonText('Here is the JSON:\n{"a":1}\nThanks!')).toBe('{"a":1}');
+  });
+
+  it("skips Gemini thought parts and omits temperature for kimi-k3 models", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [{ thought: true, text: "internal reasoning" }, { text: ok }],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: ok } }],
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const [gemini] = buildProviders({ GEMINI_API_KEY: "g", GEMINI_MODEL: "gemini-4-hydrogen" });
+    const gResult = await generatePlan("x", [gemini!]);
+    expect(gResult?.provider).toBe("gemini");
+
+    const [kimi] = buildProviders({ KIMI_API_KEY: "k", KIMI_MODEL: "kimi-k3.1-pro-highspeed" });
+    const kResult = await generatePlan("x", [kimi!]);
+    expect(kResult?.provider).toBe("kimi");
+    const kimiBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(kimiBody.temperature).toBeUndefined();
   });
 
   it("builds providers in order and skips missing keys", () => {
@@ -74,9 +118,35 @@ describe("llm router", () => {
     expect(r2?.plan.seekHelpIf).toEqual([]);
   });
 
-  it("returns null when schema validation fails or all fail", async () => {
+  it("returns null when schema validation fails, fields are blank, or all fail", async () => {
     const emptyRoutine = JSON.stringify({ headline: "h", routine: [], indoor: [item], swaps: [item], seekHelpIf: [] });
+    const blankAction = JSON.stringify({
+      headline: "h",
+      routine: [{ ...item, action: "   " }],
+      indoor: [item],
+      swaps: [item],
+      seekHelpIf: [],
+    });
     expect(await generatePlan("x", [{ name: "a", call: async () => emptyRoutine }])).toBeNull();
+    expect(await generatePlan("x", [{ name: "a", call: async () => blankAction }])).toBeNull();
     expect(await generatePlan("x", [{ name: "a", call: async () => "{}" }])).toBeNull();
+  });
+});
+
+describe("telemetry chart helpers", () => {
+  it("maps PM2.5 levels including Hazardous and highlights only adjacent best-window bars", () => {
+    expect(pm25BarColor(10, true)).toBe("var(--accent)");
+    expect(pm25BarColor(300, false)).toBe("var(--aqi-5)");
+    const hours = [
+      { time: "01:00", pm25: 20 },
+      { time: "02:00", pm25: 15 },
+      { time: "03:00", pm25: 18 },
+      { time: "02:00", pm25: 90 },
+    ];
+    const win = { from: "02:00", to: "03:00", avgPm25: 17 };
+    expect(isHourInWindow(hours, 0, win)).toBe(false);
+    expect(isHourInWindow(hours, 1, win)).toBe(true);
+    expect(isHourInWindow(hours, 2, win)).toBe(true);
+    expect(isHourInWindow(hours, 3, win)).toBe(false);
   });
 });

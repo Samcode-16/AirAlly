@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAir } from "@/lib/air";
-import { buildChatPrompt, ChatProfile, generateReply, Turn } from "@/lib/chat";
-import { createRateLimiter, getClientIp } from "@/lib/rate-limit";
+import { parseApiRequest } from "@/lib/api";
+import { buildChatPrompt, ChatProfile, generateReply, MAX_CHAT_HISTORY, Turn } from "@/lib/chat";
+import { createRateLimiter } from "@/lib/rate-limit";
 
 const ChatRequestSchema = z.object({
   profile: ChatProfile,
-  history: z.array(Turn).max(12),
+  history: z.array(Turn).max(MAX_CHAT_HISTORY),
   message: z.string().trim().min(1).max(500),
 });
 
@@ -15,12 +16,13 @@ const isLimited = createRateLimiter({ limit: 20, windowMs: 60_000 });
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  if (isLimited(getClientIp(req))) {
-    return NextResponse.json({ error: "Too many messages, try again in a minute." }, { status: 429 });
-  }
-
-  const parsed = ChatRequestSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Invalid input." }, { status: 400 });
+  const parsed = await parseApiRequest(
+    req,
+    ChatRequestSchema,
+    isLimited,
+    "Too many messages, try again in a minute.",
+  );
+  if ("errorResponse" in parsed) return parsed.errorResponse;
 
   // Air data is re-fetched server-side (cached), so the client cannot spoof the grounding facts.
   const { profile, history, message } = parsed.data;
@@ -29,8 +31,8 @@ export async function POST(req: Request) {
   if (!result) {
     return NextResponse.json(
       { error: "AI is unavailable right now. Check your API keys and try again." },
-      { status: 503 },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
-  return NextResponse.json(result);
+  return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
 }

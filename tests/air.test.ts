@@ -43,7 +43,7 @@ describe("getAir", () => {
     const air = await getAir(" Bengaluru ");
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[0][0])).toContain("name=Bengaluru");
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("name=Bengaluru");
     expect(air).toEqual({
       place: "Bengaluru, India",
       pm25: 43,
@@ -93,6 +93,28 @@ describe("getAir", () => {
     expect(await getAir("Delhi")).toEqual(DEMO_AIR);
 
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("timeout")));
+    expect(await getAir("Delhi")).toEqual(DEMO_AIR);
+  });
+
+  it("falls back to demo data when Open-Meteo returns null current metrics", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ results: [{ name: "Delhi", latitude: 28.6, longitude: 77.2 }] }), {
+            status: 200,
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              current: { time: "2026-11-29T10:00", pm2_5: null, pm10: 100, us_aqi: 150 },
+            }),
+            { status: 200 },
+          ),
+        ),
+    );
     expect(await getAir("Delhi")).toEqual(DEMO_AIR);
   });
 });

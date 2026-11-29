@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import type { ChatProfile, Turn } from "@/lib/chat";
+import { capChatHistory, type ChatProfile, type Turn } from "@/lib/chat";
 
 const SUGGESTIONS = [
   "Can my child play outside this evening?",
@@ -14,32 +14,61 @@ export default function ChatPanel({ profile }: { profile: ChatProfile }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (turns.length > 0) {
-      endRef.current?.scrollIntoView({ block: "nearest" });
+      endRef.current?.scrollIntoView?.({ block: "nearest" });
     }
   }, [turns.length, busy]);
 
   async function send(text: string) {
     const message = text.trim();
     if (!message || busy) return;
-    const history = turns.map(({ role, content }) => ({ role, content }));
+
+    const history = capChatHistory(turns);
+    const snapshot = turns;
     setTurns((t) => [...t, { role: "user", content: message }]);
     setInput("");
     setErr("");
     setBusy(true);
-    const r = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile, history, message }),
-    }).catch(() => null);
-    setBusy(false);
-    const j = r ? await r.json().catch(() => null) : null;
-    if (r?.ok && j?.reply) {
-      setTurns((t) => [...t, { role: "assistant", content: j.reply, provider: j.provider }]);
-    } else {
-      setErr(j?.error ?? "Network error. Please try again.");
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const r = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile, history, message }),
+        signal: controller.signal,
+      });
+      const j = (await r.json().catch(() => null)) as { reply?: string; provider?: string; error?: string } | null;
+      if (r.ok && j?.reply) {
+        const replyText = j.reply;
+        setTurns((t) => [...t, { role: "assistant", content: replyText, provider: j.provider }]);
+      } else {
+        setTurns(snapshot);
+        setInput(message);
+        setErr(j?.error ?? "Unable to get a reply right now. Please try again.");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setTurns(snapshot);
+      setInput(message);
+      setErr("Network error. Please try again.");
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -57,6 +86,7 @@ export default function ChatPanel({ profile }: { profile: ChatProfile }) {
           aria-hidden="true"
           width={44}
           height={44}
+          decoding="async"
           className="mascot-avatar"
         />
         <div>

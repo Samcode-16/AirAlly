@@ -364,6 +364,13 @@ textarea {
   padding-left: 2.35rem;
 }
 
+.field-error {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--warn-ink);
+}
+
 input[type="text"]:focus,
 textarea:focus {
   outline: none;

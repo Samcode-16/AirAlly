@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+function keysOf<const T extends readonly (readonly [string, string])[]>(options: T) {
+  return options.map(([key]) => key) as { [K in keyof T]: T[K] extends readonly [infer V, string] ? V : never } & [
+    string,
+    ...string[],
+  ];
+}
+
 export const MEMBER_OPTIONS = [
   ["child", "Young child"],
   ["elderly", "Elderly"],
@@ -34,15 +41,18 @@ export const LANGUAGE_OPTIONS = [
 
 export const QUICK_CITIES = ["Delhi", "Bengaluru", "Mumbai", "Lahore", "Beijing", "London"] as const;
 
-export const MemberEnum = z.enum(["child", "elderly", "respiratory", "adult"]);
-export const CommuteEnum = z.enum(["walk", "two-wheeler", "car", "public-transit"]);
-export const CookingEnum = z.enum(["lpg", "induction", "biomass"]);
-export const BudgetEnum = z.enum(["low", "medium", "high"]);
-export const LanguageEnum = z.enum(["English", "Hindi", "Kannada"]);
+export const MemberEnum = z.enum(keysOf(MEMBER_OPTIONS));
+export const CommuteEnum = z.enum(keysOf(COMMUTE_OPTIONS));
+export const CookingEnum = z.enum(keysOf(COOKING_OPTIONS));
+export const BudgetEnum = z.enum(keysOf(BUDGET_OPTIONS));
+export const LanguageEnum = z.enum(keysOf(LANGUAGE_OPTIONS));
 
 export const HouseholdProfileSchema = z.object({
   city: z.string().trim().min(2).max(60),
-  members: z.array(MemberEnum).max(4),
+  members: z
+    .array(MemberEnum)
+    .max(MEMBER_OPTIONS.length)
+    .transform((items) => [...new Set(items)]),
   commute: CommuteEnum,
   cooking: CookingEnum,
   budget: BudgetEnum,
@@ -56,7 +66,10 @@ export const PlanRequestSchema = HouseholdProfileSchema.extend({
 export type HouseholdProfile = z.infer<typeof HouseholdProfileSchema>;
 export type PlanRequest = z.infer<typeof PlanRequestSchema>;
 
-/** Neutralizes triple-quote prompt delimiters and bounds untrusted user text length. */
+/** Neutralizes triple-quote prompt delimiters, strips control characters, and bounds untrusted text length. */
 export function sanitizeUserText(text: string, maxLen: number): string {
-  return text.replace(/"""/g, "'").slice(0, maxLen);
+  return text
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/"""/g, "'")
+    .slice(0, maxLen);
 }

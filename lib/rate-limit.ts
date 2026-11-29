@@ -9,11 +9,12 @@ export type RateLimiterOptions = {
 /** Extracts the client IP from standard proxy headers, falling back to `"local"`. */
 export function getClientIp(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "local";
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  return forwarded || realIp || "local";
 }
 
 /**
- * Creates a bounded in-memory sliding-window rate limiter.
+ * Creates a bounded in-memory fixed-window rate limiter.
  * Returns `true` when the caller has exceeded `limit` requests within `windowMs`.
  */
 export function createRateLimiter({ limit, windowMs, maxEntries = 1000 }: RateLimiterOptions) {

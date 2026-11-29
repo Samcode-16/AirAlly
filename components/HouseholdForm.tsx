@@ -6,6 +6,7 @@ import {
   COOKING_OPTIONS,
   LANGUAGE_OPTIONS,
   MEMBER_OPTIONS,
+  PlanRequestSchema,
   QUICK_CITIES,
   type HouseholdProfile,
 } from "@/lib/profile";
@@ -25,20 +26,30 @@ type HouseholdFormProps = {
 export default function HouseholdForm({ busy, onSubmit }: HouseholdFormProps) {
   const [city, setCity] = useState("Delhi");
   const [notesLen, setNotesLen] = useState(0);
+  const [validationErr, setValidationErr] = useState("");
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const profile: HouseholdProfile = {
-      city: String(f.get("city") ?? "").trim(),
-      members: f.getAll("members") as HouseholdProfile["members"],
-      commute: f.get("commute") as HouseholdProfile["commute"],
-      cooking: f.get("cooking") as HouseholdProfile["cooking"],
-      budget: f.get("budget") as HouseholdProfile["budget"],
-      language: f.get("language") as HouseholdProfile["language"],
-    };
     const rawNotes = String(f.get("notes") ?? "").trim();
-    void onSubmit(profile, rawNotes || undefined);
+    const parsed = PlanRequestSchema.safeParse({
+      city: String(f.get("city") ?? ""),
+      members: f.getAll("members").map(String),
+      commute: String(f.get("commute") ?? ""),
+      cooking: String(f.get("cooking") ?? ""),
+      budget: String(f.get("budget") ?? ""),
+      language: String(f.get("language") ?? ""),
+      notes: rawNotes || undefined,
+    });
+
+    if (!parsed.success) {
+      setValidationErr("Please enter a city name with at least 2 characters.");
+      return;
+    }
+
+    setValidationErr("");
+    const { notes, ...profile } = parsed.data;
+    void onSubmit(profile, notes);
   }
 
   return (
@@ -50,6 +61,7 @@ export default function HouseholdForm({ busy, onSubmit }: HouseholdFormProps) {
           aria-hidden="true"
           width={48}
           height={48}
+          decoding="async"
           className="mascot-avatar"
         />
         <div>
@@ -85,14 +97,23 @@ export default function HouseholdForm({ busy, onSubmit }: HouseholdFormProps) {
               name="city"
               type="text"
               value={city}
-              onChange={(e) => setCity(e.target.value)}
+              onChange={(e) => {
+                setCity(e.target.value);
+                if (validationErr) setValidationErr("");
+              }}
               autoComplete="address-level2"
               required
               minLength={2}
               maxLength={60}
+              aria-invalid={validationErr ? "true" : undefined}
               placeholder="Enter a city name…"
             />
           </div>
+          {validationErr && (
+            <p role="alert" className="field-error">
+              {validationErr}
+            </p>
+          )}
           <div className="chip-row" role="group" aria-label="Quick city presets">
             {QUICK_CITIES.map((preset) => {
               const isSelected = city.trim().toLowerCase() === preset.toLowerCase();
@@ -103,7 +124,10 @@ export default function HouseholdForm({ busy, onSubmit }: HouseholdFormProps) {
                   className="city-chip"
                   data-active={isSelected}
                   aria-pressed={isSelected}
-                  onClick={() => setCity(preset)}
+                  onClick={() => {
+                    setCity(preset);
+                    if (validationErr) setValidationErr("");
+                  }}
                 >
                   {preset}
                 </button>

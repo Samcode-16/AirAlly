@@ -109,6 +109,8 @@ describe("POST /api/plan", () => {
       }),
     );
     expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).toBe("60");
+    expect(blocked.headers.get("cache-control")).toBe("no-store");
   });
 });
 
@@ -171,5 +173,7 @@ describe("POST /api/chat", () => {
       }),
     );
     expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).toBe("60");
+    expect(blocked.headers.get("cache-control")).toBe("no-store");
   });
 });

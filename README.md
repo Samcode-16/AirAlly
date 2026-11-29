@@ -30,10 +30,12 @@ When winter smog hits hazardous levels, generic air-quality numbers don't tell a
 
 ```mermaid
 flowchart LR
-  UI["app/page.tsx<br/>Household Profile & Dashboard"] -->|POST /api/plan| API["app/api/plan/route.ts<br/>Zod + IP Rate Limit"]
-  API --> AIR["lib/air.ts<br/>Open-Meteo Live / Demo"]
+  UI["app/page.tsx + components/*<br/>Household Profile, Telemetry & Chat"] -->|POST /api/plan| PLAN["app/api/plan/route.ts<br/>Zod + IP Rate Limit"]
+  UI -->|POST /api/chat| CHAT["app/api/chat/route.ts<br/>Grounded Follow-Up Chat"]
+  PLAN --> AIR["lib/air.ts<br/>Open-Meteo Live / Demo"]
+  CHAT --> AIR
   AIR --> IMP["lib/impact.ts<br/>AQI Band, Cigs, Best 2h Window"]
-  IMP --> PRM["lib/prompt.ts<br/>Grounded Facts Prompt"]
+  IMP --> PRM["lib/prompt.ts + lib/chat.ts<br/>Grounded Prompts"]
   PRM --> LLM["lib/llm.ts<br/>Gemini → Kimi → Groq + Zod"]
 ```
 
@@ -41,11 +43,11 @@ flowchart LR
 
 | Layer | Choice | Purpose |
 | --- | --- | --- |
-| **Framework** | Next.js 15 (App Router) + React 19 | Full-stack UI & `POST /api/plan` route handler |
+| **Framework** | Next.js 15 (App Router) + React 19 | Full-stack UI & `/api/plan` + `/api/chat` route handlers |
 | **Language & Validation** | TypeScript 5.6 + Zod | End-to-end type safety, request & LLM JSON schema validation |
 | **Air Data** | Open-Meteo Geocoding & Air Quality API | Free live PM2.5, PM10, US AQI, and 24h hourly forecast |
 | **AI Providers** | Gemini, Kimi (Moonshot AI), Groq | Ordered failover with 12s per-provider timeout |
-| **Testing** | Vitest | Unit tests for impact maths and LLM router fallback |
+| **Testing** | Vitest | Unit, route, and accessibility tests |
 
 ## ⚡ Quick Start
 
@@ -93,17 +95,30 @@ npm run check    # Run TypeScript typecheck + Vitest suite
 
 ```text
 ├── app/
+│   ├── api/chat/route.ts   # Validated & rate-limited POST /api/chat endpoint
 │   ├── api/plan/route.ts   # Validated & rate-limited POST /api/plan endpoint
 │   ├── globals.css         # Theme tokens, layout, chart, and print styles
+│   ├── icon.svg            # App router SVG favicon
 │   ├── layout.tsx          # Root layout & metadata
 │   └── page.tsx            # Interactive household form, telemetry & checklist UI
+├── components/
+│   ├── ActionSection.tsx   # Action checklist group with completion toggles
+│   ├── AirTelemetryCard.tsx# AQI gauge, metrics, and interactive 24h forecast
+│   ├── BrandLogo.tsx       # Inline AirAlly SVG mark
+│   ├── ChatPanel.tsx       # Grounded follow-up household chat panel
+│   ├── HouseholdForm.tsx   # Validated household profile input form
+│   └── PlanView.tsx        # Tabbed plan view, progress bar, copy & print
 ├── lib/
-│   ├── air.ts              # Open-Meteo live fetcher + demo fallback
+│   ├── air.ts              # Open-Meteo live fetcher + Zod validation + demo fallback
+│   ├── api.ts              # Shared rate-limit and Zod JSON request parser
+│   ├── chat.ts             # Grounded chat prompt builder & history cap
 │   ├── impact.ts           # Deterministic AQI band, cigarette analogy & best window
 │   ├── llm.ts              # Gemini → Kimi → Groq router + Zod PlanSchema
-│   └── prompt.ts           # Grounded prompt builder
-├── tests/
-│   └── impact.test.ts      # Vitest unit tests for impact maths & LLM router
+│   ├── profile.ts          # Household schemas, presets & prompt text sanitizer
+│   ├── prompt.ts           # Grounded plan prompt builder
+│   └── rate-limit.ts       # Bounded in-memory fixed-window IP rate limiter
+├── tests/                  # Vitest suites (impact, air, chat, routes, a11y)
+├── next.config.ts          # Security response headers
 ├── .env.example            # Template environment configuration
 └── package.json
 ```

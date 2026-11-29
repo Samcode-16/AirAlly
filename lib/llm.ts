@@ -1,13 +1,21 @@
 import { z } from "zod";
 
+const NonEmptyText = z.string().trim().min(1);
+
 const StringList = z.union([
-  z.array(z.string()),
+  z.array(z.string().trim()).transform((items) => items.filter(Boolean)),
   z.string().transform((s) => (s.trim() ? [s.trim()] : [])),
 ]);
 
-const Item = z.object({ action: z.string(), why: z.string(), impact: z.string(), effort: z.string() });
+const Item = z.object({
+  action: NonEmptyText,
+  why: NonEmptyText,
+  impact: NonEmptyText,
+  effort: NonEmptyText,
+});
+
 export const PlanSchema = z.object({
-  headline: z.string(),
+  headline: NonEmptyText,
   routine: z.array(Item).min(1),
   indoor: z.array(Item).min(1),
   swaps: z.array(Item).min(1),
@@ -18,7 +26,7 @@ export type Plan = z.infer<typeof PlanSchema>;
 export type Provider = { name: string; call: (prompt: string) => Promise<string> };
 const TIMEOUT = 12_000;
 
-async function post(url: string, headers: Record<string, string>, body: unknown) {
+async function post(url: string, headers: Record<string, string>, body: unknown): Promise<unknown> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
@@ -41,7 +49,9 @@ const openAiStyle = (name: string, url: string, key?: string, model?: string): P
             messages: [{ role: "user", content: prompt }],
           };
           if (!model?.startsWith("kimi-k3")) body.temperature = 0.3;
-          const j = await post(url, { Authorization: `Bearer ${key}` }, body);
+          const j = (await post(url, { Authorization: `Bearer ${key}` }, body)) as {
+            choices?: Array<{ message?: { content?: unknown } }>;
+          };
           const content = j?.choices?.[0]?.message?.content;
           if (typeof content !== "string" || !content.trim()) {
             throw new Error("Empty LLM response");
@@ -60,13 +70,15 @@ const geminiProvider = (key: string, model: string): Provider => ({
     };
     // Gemini 4 models default to HIGH thinking, which can exceed the 25s timeout on structured JSON plans.
     if (model.startsWith("gemini-4")) generationConfig.thinkingConfig = { thinkingLevel: "LOW" };
-    const j = await post(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    const j = (await post(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       { "x-goog-api-key": key },
       { contents: [{ parts: [{ text: prompt }] }], generationConfig },
-    );
-    const parts: { thought?: boolean; text?: string }[] = j.candidates?.[0]?.content?.parts ?? [];
-    return parts.find((part) => !part.thought && part.text)?.text ?? parts[0]?.text ?? "";
+    )) as { candidates?: Array<{ content?: { parts?: Array<{ thought?: boolean; text?: string }> } }> };
+    const parts = j?.candidates?.[0]?.content?.parts ?? [];
+    const text = parts.find((part) => !part.thought && typeof part.text === "string" && part.text.trim())?.text;
+    if (!text) throw new Error("Empty LLM response");
+    return text;
   },
 });
 
@@ -89,9 +101,15 @@ export function buildProviders(env: Record<string, string | undefined> = process
   return [gemini, kimi, groq].filter((p): p is Provider => p !== null);
 }
 
-/** Strips optional Markdown code fences from an LLM JSON response. */
+/** Extracts JSON from optional Markdown code fences or surrounding prose. */
 export function extractJsonText(raw: string): string {
-  return raw.replace(/```(?:json)?/gi, "").trim();
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenced?.[1]) return fenced[1].trim();
+  const trimmed = raw.replace(/```(?:json)?/gi, "").trim();
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start !== -1 && end > start) return trimmed.slice(start, end + 1);
+  return trimmed;
 }
 
 /** Tries each provider in order until one returns JSON matching `schema`. */

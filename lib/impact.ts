@@ -10,9 +10,10 @@ const BANDS = [
 
 export function aqiBand(aqi: number) {
   const safeAqi = Number.isFinite(aqi) ? Math.max(0, aqi) : 0;
-  const idx = BANDS.findIndex(([max]) => safeAqi <= max);
-  const level = idx === -1 ? BANDS.length - 1 : idx;
-  return { label: BANDS[level][1], level };
+  const match = BANDS.findIndex(([max]) => safeAqi <= max);
+  const level = match === -1 ? BANDS.length - 1 : match;
+  const entry = BANDS[level] ?? BANDS[0];
+  return { label: entry[1], level };
 }
 
 /** Rough analogy (Berkeley Earth): ~22 µg/m³ PM2.5 over 24h ≈ 1 cigarette/day. */
@@ -33,10 +34,12 @@ export function bestWindow(hours: Hour[], len = 2) {
     const avg = slice.reduce((s, h) => s + h.pm25, 0) / len;
     if (avg < best.avg) best = { start: i, avg };
   }
-  if (!Number.isFinite(best.avg)) return null;
+  const fromHour = hours[best.start];
+  const toHour = hours[best.start + len - 1];
+  if (!Number.isFinite(best.avg) || !fromHour || !toHour) return null;
   return {
-    from: hours[best.start].time,
-    to: hours[best.start + len - 1].time,
+    from: fromHour.time,
+    to: toHour.time,
     avgPm25: Math.round(best.avg),
   };
 }

@@ -5,7 +5,14 @@ import type { Plan } from "@/lib/llm";
 import ActionSection from "./ActionSection";
 import type { AirFacts } from "./AirTelemetryCard";
 
-type TabKey = "all" | "routine" | "indoor" | "swaps";
+type SectionKey = "routine" | "indoor" | "swaps";
+type TabKey = "all" | SectionKey;
+
+const SECTIONS: readonly { key: SectionKey; tabLabel: string; sectionTitle: string }[] = [
+  { key: "routine", tabLabel: "Daily routine", sectionTitle: "Daily routine" },
+  { key: "indoor", tabLabel: "Indoor hacks", sectionTitle: "Indoor air hacks" },
+  { key: "swaps", tabLabel: "Sustainable swaps", sectionTitle: "Sustainable swaps" },
+];
 
 type PlanViewProps = {
   air: Air;
@@ -32,15 +39,13 @@ export default function PlanView({ air, facts, plan, provider }: PlanViewProps) 
     };
   }, []);
 
-  const totalActions = plan.routine.length + plan.indoor.length + plan.swaps.length;
+  const totalActions = SECTIONS.reduce((sum, s) => sum + plan[s.key].length, 0);
   const completedCount = useMemo(() => Object.values(done).filter(Boolean).length, [done]);
   const progressPct = totalActions ? Math.round((completedCount / totalActions) * 100) : 0;
 
   const tabs: [TabKey, string][] = [
     ["all", `All (${totalActions})`],
-    ["routine", `Daily routine (${plan.routine.length})`],
-    ["indoor", `Indoor hacks (${plan.indoor.length})`],
-    ["swaps", `Sustainable swaps (${plan.swaps.length})`],
+    ...SECTIONS.map((s): [TabKey, string] => [s.key, `${s.tabLabel} (${plan[s.key].length})`]),
   ];
 
   function toggleDone(key: string) {
@@ -55,8 +60,10 @@ export default function PlanView({ air, facts, plan, provider }: PlanViewProps) 
     else if (e.key === "End") nextIndex = tabs.length - 1;
     if (nextIndex === null) return;
 
+    const target = tabs[nextIndex];
+    if (!target) return;
     e.preventDefault();
-    const nextKey = tabs[nextIndex][0];
+    const [nextKey] = target;
     setTab(nextKey);
     tabRefs.current[nextKey]?.focus();
   }
@@ -68,9 +75,7 @@ export default function PlanView({ air, facts, plan, provider }: PlanViewProps) 
     const text = [
       `AirAlly Plan — ${air.place} (AQI ${air.aqi}: ${facts.band}, PM2.5 ${air.pm25} µg/m³)`,
       plan.headline,
-      fmt("Daily routine", plan.routine),
-      fmt("Indoor air hacks", plan.indoor),
-      fmt("Sustainable swaps", plan.swaps),
+      ...SECTIONS.map((s) => fmt(s.sectionTitle, plan[s.key])),
       plan.seekHelpIf.length ? `Seek medical help if: ${plan.seekHelpIf.join("; ")}` : "",
     ]
       .filter(Boolean)
@@ -152,15 +157,9 @@ export default function PlanView({ air, facts, plan, provider }: PlanViewProps) 
       </div>
 
       <div id="plan-tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className="tabpanel-stack">
-        {(tab === "all" || tab === "routine") && (
-          <ActionSection id="routine" title="Daily routine" items={plan.routine} done={done} onToggle={toggleDone} />
-        )}
-        {(tab === "all" || tab === "indoor") && (
-          <ActionSection id="indoor" title="Indoor air hacks" items={plan.indoor} done={done} onToggle={toggleDone} />
-        )}
-        {(tab === "all" || tab === "swaps") && (
-          <ActionSection id="swaps" title="Sustainable swaps" items={plan.swaps} done={done} onToggle={toggleDone} />
-        )}
+        {SECTIONS.filter((s) => tab === "all" || tab === s.key).map((s) => (
+          <ActionSection key={s.key} id={s.key} title={s.sectionTitle} items={plan[s.key]} done={done} onToggle={toggleDone} />
+        ))}
       </div>
 
       {plan.seekHelpIf.length > 0 && (

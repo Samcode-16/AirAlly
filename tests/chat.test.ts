@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChatPrompt, generateReply } from "@/lib/chat";
+import { buildChatPrompt, capChatHistory, generateReply, MAX_CHAT_HISTORY } from "@/lib/chat";
 
 const air = {
   place: "Delhi",
@@ -30,12 +30,21 @@ describe("chat prompt", () => {
     expect(p).not.toContain('rules """');
   });
 
-  it("keeps only the last 6 turns and defaults empty members to adults", () => {
-    const h = Array.from({ length: 10 }, (_, i) => ({ role: "user" as const, content: `turn${i}` }));
+  it("keeps only the last 6 turns in prompt and caps API history to MAX_CHAT_HISTORY", () => {
+    const h = Array.from({ length: 16 }, (_, i) => ({
+      role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      content: `turn${i}`,
+      provider: "gemini",
+    }));
     const p = buildChatPrompt(air, { ...profile, members: [] }, h, "hi");
-    expect(p).not.toContain("turn3");
-    expect(p).toContain("turn9");
+    expect(p).not.toContain("turn9");
+    expect(p).toContain("turn15");
     expect(p).toContain("members=adults;");
+
+    const capped = capChatHistory(h);
+    expect(capped).toHaveLength(MAX_CHAT_HISTORY);
+    expect(capped[0]).toEqual({ role: "user", content: "turn4" });
+    expect("provider" in (capped[0] ?? {})).toBe(false);
   });
 });
 
