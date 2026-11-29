@@ -109,6 +109,7 @@ export default function PlanView({ air, facts, plan, provider }: PlanViewProps) 
               aria-valuenow={completedCount}
               aria-valuemin={0}
               aria-valuemax={totalActions}
+              aria-valuetext={`${completedCount} of ${totalActions} actions done (${progressPct}%)`}
             >
               <div className="progress-fill" style={{ width: `${progressPct}%` }} />
             </div>

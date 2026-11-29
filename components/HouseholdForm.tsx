@@ -106,11 +106,12 @@ export default function HouseholdForm({ busy, onSubmit }: HouseholdFormProps) {
               minLength={2}
               maxLength={60}
               aria-invalid={validationErr ? "true" : undefined}
+              aria-describedby={validationErr ? "city-error" : undefined}
               placeholder="Enter a city name…"
             />
           </div>
           {validationErr && (
-            <p role="alert" className="field-error">
+            <p id="city-error" role="alert" className="field-error">
               {validationErr}
             </p>
           )}
@@ -167,6 +168,7 @@ export default function HouseholdForm({ busy, onSubmit }: HouseholdFormProps) {
                     defaultChecked={i === 0}
                     className="sr-only"
                   />
+                  <span className="choice-radio" aria-hidden="true" />
                   <span>{label}</span>
                 </label>
               ))}

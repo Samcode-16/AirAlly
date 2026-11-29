@@ -97,5 +97,13 @@ describe("rate limiter", () => {
 
     // Bounded entries check: adding ip-c when maxEntries=2 evicts stale/oldest safely
     expect(limited("ip-c", 1250)).toBe(false);
+
+    // When all entries are still active (non-expired), oldest active key is evicted
+    const activeLimited = createRateLimiter({ limit: 1, windowMs: 10_000, maxEntries: 2 });
+    expect(activeLimited("k1", 100)).toBe(false);
+    expect(activeLimited("k2", 200)).toBe(false);
+    expect(activeLimited("k3", 300)).toBe(false);
+    // k1 was evicted, so k1 gets a fresh bucket
+    expect(activeLimited("k1", 400)).toBe(false);
   });
 });

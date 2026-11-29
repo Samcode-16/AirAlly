@@ -117,4 +117,38 @@ describe("getAir", () => {
     );
     expect(await getAir("Delhi")).toEqual(DEMO_AIR);
   });
+
+  it("filters past/malformed timestamps and caps hourly forecast at 24 entries", async () => {
+    const hourlyTimes = [
+      "2026-11-29T09:00",
+      "bad",
+      ...Array.from({ length: 30 }, (_, i) => `2026-11-29T${String(10 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 === 0 ? "00" : "30"}`),
+    ];
+    const hourlyValues = hourlyTimes.map((_, i) => i + 10);
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ results: [{ name: "Mumbai", country: "India", latitude: 19.07, longitude: 72.87 }] }),
+            { status: 200 },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              current: { time: "2026-11-29T10:00", pm2_5: 50, pm10: 90, us_aqi: 137 },
+              hourly: { time: hourlyTimes, pm2_5: hourlyValues },
+            }),
+            { status: 200 },
+          ),
+        ),
+    );
+
+    const air = await getAir("Mumbai");
+    expect(air.hours).toHaveLength(24);
+    expect(air.hours[0]).toEqual({ time: "10:00", pm25: 12 });
+  });
 });

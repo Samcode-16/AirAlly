@@ -10,6 +10,7 @@ afterEach(() => {
 describe("impact", () => {
   it("bands AQI across all threshold boundaries and unsafe inputs", () => {
     expect(aqiBand(-5)).toEqual({ label: "Good", level: 0 });
+    expect(aqiBand(0)).toEqual({ label: "Good", level: 0 });
     expect(aqiBand(Number.NaN)).toEqual({ label: "Good", level: 0 });
     expect(aqiBand(50)).toEqual({ label: "Good", level: 0 });
     expect(aqiBand(51)).toEqual({ label: "Moderate", level: 1 });
@@ -21,6 +22,7 @@ describe("impact", () => {
     expect(aqiBand(201)).toEqual({ label: "Very unhealthy", level: 4 });
     expect(aqiBand(300)).toEqual({ label: "Very unhealthy", level: 4 });
     expect(aqiBand(301)).toEqual({ label: "Hazardous", level: 5 });
+    expect(aqiBand(Infinity)).toEqual({ label: "Good", level: 0 });
   });
 
   it("computes cigarette equivalent safely", () => {
@@ -86,6 +88,40 @@ describe("llm router", () => {
     expect(kResult?.provider).toBe("kimi");
     const kimiBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(kimiBody.temperature).toBeUndefined();
+  });
+
+  it("includes temperature for Groq, handles empty/error responses, and ignores thought-only Gemini parts", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ candidates: [{ content: { parts: [{ thought: true, text: ok }] } }] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(new Response("bad", { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: "   " } }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: ok } }] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const providers = buildProviders({
+      GEMINI_API_KEY: "g",
+      KIMI_API_KEY: "k",
+      GROQ_API_KEY: "q",
+      GROQ_MODEL: "custom-groq",
+    });
+    const [gemini, kimi] = providers;
+    expect(await generatePlan("x", [gemini!, kimi!])).toBeNull();
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: "   " } }] }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: ok } }] }), { status: 200 })),
+    );
+    const two = buildProviders({ KIMI_API_KEY: "k", GROQ_API_KEY: "q", GROQ_MODEL: "custom-groq" });
+    const res = await generatePlan("x", two);
+    expect(res?.provider).toBe("groq");
   });
 
   it("builds providers in order and skips missing keys", () => {

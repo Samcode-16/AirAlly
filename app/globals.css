@@ -373,7 +373,7 @@ textarea {
 
 input[type="text"]:focus,
 textarea:focus {
-  outline: none;
+  outline: 2px solid transparent;
   background: var(--surface);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
@@ -392,7 +392,7 @@ textarea {
 }
 
 .city-chip {
-  min-height: 32px;
+  min-height: 36px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--muted);
@@ -486,6 +486,34 @@ fieldset {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
+}
+
+.choice-radio {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.choice-radio::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+
+.choice-pill:has(input:checked) .choice-radio {
+  border-color: var(--accent);
+}
+
+.choice-pill:has(input:checked) .choice-radio::after {
+  background: var(--accent);
 }
 
 .primary-btn {
@@ -1220,7 +1248,7 @@ fieldset {
 }
 
 .chat-form input:focus {
-  outline: none;
+  outline: 2px solid transparent;
   background: var(--surface);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
@@ -1257,6 +1285,27 @@ fieldset {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .choice-pill:has(input:checked),
+  .city-chip[data-active="true"],
+  .tab-btn[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+  .choice-pill:has(input:checked) .choice-check,
+  .choice-pill:has(input:checked) .choice-radio::after,
+  .tick-btn[aria-pressed="true"] .tick-box {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .bar-fill {
+    forced-color-adjust: none;
+    border: 1px solid ButtonText;
+  }
+  .bar-btn[data-selected="true"] .bar-fill {
+    outline: 2px solid Highlight;
   }
 }
 

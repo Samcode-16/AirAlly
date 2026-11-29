@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { DEMO_AIR } from "@/lib/air";
+import { parseApiRequest } from "@/lib/api";
 
 const mockGetAir = vi.fn();
 const mockGeneratePlan = vi.fn();
@@ -112,6 +114,60 @@ describe("POST /api/plan", () => {
     expect(blocked.headers.get("retry-after")).toBe("60");
     expect(blocked.headers.get("cache-control")).toBe("no-store");
   });
+
+  it("rejects malformed JSON bodies and oversized chat history with 400", async () => {
+    const { POST: planPost } = await import("@/app/api/plan/route");
+    const badJsonRes = await planPost(
+      new Request("http://localhost/api/plan", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.3.0.1" },
+        body: "{bad-json",
+      }),
+    );
+    expect(badJsonRes.status).toBe(400);
+    expect(badJsonRes.headers.get("cache-control")).toBe("no-store");
+
+    const { POST: chatPost } = await import("@/app/api/chat/route");
+    const longHistory = Array.from({ length: 13 }, (_, i) => ({ role: "user", content: `m${i}` }));
+    const tooLongRes = await chatPost(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.3.0.2" },
+        body: JSON.stringify({ profile: validProfile, history: longHistory, message: "Hi" }),
+      }),
+    );
+    expect(tooLongRes.status).toBe(400);
+  });
+});
+
+describe("parseApiRequest", () => {
+  it("returns validated data, 400 on invalid JSON, and 429 with Retry-After when limited", async () => {
+    const schema = z.object({ name: z.string().min(1) });
+    const ok = await parseApiRequest(
+      new Request("http://localhost/test", { method: "POST", body: JSON.stringify({ name: "Air" }) }),
+      schema,
+      () => false,
+      "slow down",
+    );
+    expect(ok).toEqual({ data: { name: "Air" } });
+
+    const limited = await parseApiRequest(
+      new Request("http://localhost/test", { method: "POST", body: "{}" }),
+      schema,
+      () => true,
+      "slow down",
+    );
+    expect("errorResponse" in limited && limited.errorResponse.status).toBe(429);
+    expect("errorResponse" in limited && limited.errorResponse.headers.get("retry-after")).toBe("60");
+
+    const bad = await parseApiRequest(
+      new Request("http://localhost/test", { method: "POST", body: "not-json" }),
+      schema,
+      () => false,
+      "slow down",
+    );
+    expect("errorResponse" in bad && bad.errorResponse.status).toBe(400);
+  });
 });
 
 describe("POST /api/chat", () => {
@@ -175,5 +231,59 @@ describe("POST /api/chat", () => {
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("retry-after")).toBe("60");
     expect(blocked.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("rejects malformed JSON bodies and oversized chat history with 400", async () => {
+    const { POST: planPost } = await import("@/app/api/plan/route");
+    const badJsonRes = await planPost(
+      new Request("http://localhost/api/plan", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.3.0.1" },
+        body: "{bad-json",
+      }),
+    );
+    expect(badJsonRes.status).toBe(400);
+    expect(badJsonRes.headers.get("cache-control")).toBe("no-store");
+
+    const { POST: chatPost } = await import("@/app/api/chat/route");
+    const longHistory = Array.from({ length: 13 }, (_, i) => ({ role: "user", content: `m${i}` }));
+    const tooLongRes = await chatPost(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.3.0.2" },
+        body: JSON.stringify({ profile: validProfile, history: longHistory, message: "Hi" }),
+      }),
+    );
+    expect(tooLongRes.status).toBe(400);
+  });
+});
+
+describe("parseApiRequest", () => {
+  it("returns validated data, 400 on invalid JSON, and 429 with Retry-After when limited", async () => {
+    const schema = z.object({ name: z.string().min(1) });
+    const ok = await parseApiRequest(
+      new Request("http://localhost/test", { method: "POST", body: JSON.stringify({ name: "Air" }) }),
+      schema,
+      () => false,
+      "slow down",
+    );
+    expect(ok).toEqual({ data: { name: "Air" } });
+
+    const limited = await parseApiRequest(
+      new Request("http://localhost/test", { method: "POST", body: "{}" }),
+      schema,
+      () => true,
+      "slow down",
+    );
+    expect("errorResponse" in limited && limited.errorResponse.status).toBe(429);
+    expect("errorResponse" in limited && limited.errorResponse.headers.get("retry-after")).toBe("60");
+
+    const bad = await parseApiRequest(
+      new Request("http://localhost/test", { method: "POST", body: "not-json" }),
+      schema,
+      () => false,
+      "slow down",
+    );
+    expect("errorResponse" in bad && bad.errorResponse.status).toBe(400);
   });
 });

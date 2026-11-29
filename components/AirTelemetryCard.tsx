@@ -42,6 +42,7 @@ export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirF
 
   const bandInfo = aqiBand(air.aqi);
   const hours = air.hours?.slice(0, 24) ?? [];
+  const activeBarIndex = selectedHour ?? 0;
   const activeHour = selectedHour !== null ? hours[selectedHour] : undefined;
   const maxPm25 = hours.length ? Math.max(...hours.map((h) => h.pm25), 25) : 100;
   const gaugePct = Math.min(100, Math.round((air.aqi / 400) * 100));
@@ -140,7 +141,7 @@ export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirF
           <div className="chart-head">
             <strong>
               Next 24h PM2.5 forecast
-              <span aria-live="polite">
+              <span aria-live="polite" aria-atomic="true">
                 {activeHour && (
                   <span className="field-hint tabular">
                     {" "}
@@ -172,6 +173,7 @@ export default function AirTelemetryCard({ air, facts }: { air: Air; facts: AirF
                   }}
                   type="button"
                   className="bar-btn"
+                  tabIndex={activeBarIndex === i ? 0 : -1}
                   data-selected={selectedHour === i}
                   aria-pressed={selectedHour === i}
                   aria-label={`${h.time}: ${h.pm25} µg/m³${inWin ? " (cleanest window)" : ""}`}

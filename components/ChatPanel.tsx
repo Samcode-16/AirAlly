@@ -94,7 +94,15 @@ export default function ChatPanel({ profile }: { profile: ChatProfile }) {
           <p className="chat-hint">Answers use today&apos;s live data for {profile.city} and your household profile.</p>
         </div>
       </div>
-      <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation" tabIndex={0}>
+      <div
+        className="chat-log"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-busy={busy}
+        aria-label="Conversation"
+        tabIndex={0}
+      >
         {turns.map((t, i) => (
           <p key={`${t.role}-${i}`} className={`chat-msg ${t.role}`}>
             <strong>{t.role === "user" ? "You" : "AirAlly"}:</strong> {t.content}
@@ -129,7 +137,7 @@ export default function ChatPanel({ profile }: { profile: ChatProfile }) {
           maxLength={500}
           placeholder="Ask about today's air, e.g. “Is a morning walk okay?”"
         />
-        <button type="submit" className="chat-send-btn" disabled={busy || !input.trim()}>
+        <button type="submit" className="chat-send-btn" disabled={busy || !input.trim()} aria-busy={busy}>
           Send
         </button>
       </form>
