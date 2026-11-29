@@ -179,16 +179,10 @@ body {
   gap: 0.7rem;
 }
 
-.brand-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, var(--accent), #0284c7);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent);
+.brand-logo-svg {
+  display: block;
   flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--accent) 26%, transparent));
 }
 
 .brand h1 {
@@ -565,6 +559,7 @@ fieldset {
 .hero-kicker {
   display: inline-flex;
   align-items: center;
+  gap: 0.4rem;
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.04em;

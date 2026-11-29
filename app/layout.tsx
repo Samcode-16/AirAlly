@@ -5,6 +5,10 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = {
   title: "AirAlly — Smog-Smart Daily Plans",
   description: "Personalised low-emission routines, indoor air hacks, and sustainable swaps with deterministic air-quality impact.",
+  icons: {
+    icon: "/logo.svg",
+    shortcut: "/logo.svg",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

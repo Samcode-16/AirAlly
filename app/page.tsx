@@ -4,6 +4,7 @@ import type { Air } from "@/lib/air";
 import type { Plan } from "@/lib/llm";
 import type { HouseholdProfile } from "@/lib/profile";
 import AirTelemetryCard, { type AirFacts } from "@/components/AirTelemetryCard";
+import BrandLogo from "@/components/BrandLogo";
 import ChatPanel from "@/components/ChatPanel";
 import HouseholdForm from "@/components/HouseholdForm";
 import PlanView from "@/components/PlanView";
@@ -64,20 +65,7 @@ export default function Home() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" />
-              </svg>
-            </div>
+            <BrandLogo size={42} />
             <div>
               <h1>AirAlly</h1>
               <p className="brand-sub">Smog-smart household action planner</p>
@@ -129,7 +117,10 @@ export default function Home() {
             <div className="empty-hero">
               <div className="hero-banner">
                 <div className="hero-copy">
-                  <span className="hero-kicker">Clean-air home guide</span>
+                  <span className="hero-kicker">
+                    <BrandLogo size={18} />
+                    Clean-air home guide
+                  </span>
                   <h2>Breathe smarter on high-smog days</h2>
                   <p>
                     Pick your city and household details to get live air telemetry, your cleanest 2-hour window to

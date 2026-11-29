@@ -13,7 +13,7 @@ import { DEMO_AIR } from "@/lib/air";
 import { buildFacts } from "@/lib/prompt";
 
 describe("accessibility & semantic markup", () => {
-  it("RootLayout provides html lang and skip-to-main-content link", () => {
+  it("RootLayout provides html lang, favicon metadata, and skip-to-main-content link", () => {
     const html = renderToStaticMarkup(
       React.createElement(RootLayout, null, React.createElement("div", null, "App")),
     );
@@ -22,9 +22,10 @@ describe("accessibility & semantic markup", () => {
     expect(html).toContain("Skip to main content");
   });
 
-  it("Home renders header, main#main-content landmark, hero cartoon, and accessible theme switch", () => {
+  it("Home renders header, brand logo, main#main-content landmark, hero cartoon, and accessible theme switch", () => {
     const html = renderToStaticMarkup(React.createElement(Home));
     expect(html).toContain("<header");
+    expect(html).toContain('class="brand-logo-svg"');
     expect(html).toContain('<main id="main-content" class="shell" tabindex="-1">');
     expect(html).toContain("<h1>AirAlly</h1>");
     expect(html).toContain('src="/images/home-corner.jpg"');
