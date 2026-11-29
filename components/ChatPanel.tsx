@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import type { ChatProfile, Turn } from "@/lib/chat";
 
 const SUGGESTIONS = [
@@ -15,32 +15,58 @@ export default function ChatPanel({ profile }: { profile: ChatProfile }) {
   const [err, setErr] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (turns.length > 0) {
+      endRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [turns.length, busy]);
+
   async function send(text: string) {
     const message = text.trim();
     if (!message || busy) return;
     const history = turns.map(({ role, content }) => ({ role, content }));
     setTurns((t) => [...t, { role: "user", content: message }]);
-    setInput(""); setErr(""); setBusy(true);
+    setInput("");
+    setErr("");
+    setBusy(true);
     const r = await fetch("/api/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ profile, history, message }),
     }).catch(() => null);
     setBusy(false);
     const j = r ? await r.json().catch(() => null) : null;
-    if (r?.ok && j?.reply) setTurns((t) => [...t, { role: "assistant", content: j.reply, provider: j.provider }]);
-    else setErr(j?.error ?? "Network error. Please try again.");
-    setTimeout(() => endRef.current?.scrollIntoView({ block: "nearest" }), 0);
+    if (r?.ok && j?.reply) {
+      setTurns((t) => [...t, { role: "assistant", content: j.reply, provider: j.provider }]);
+    } else {
+      setErr(j?.error ?? "Network error. Please try again.");
+    }
   }
 
-  function onSubmit(e: FormEvent) { e.preventDefault(); void send(input); }
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void send(input);
+  }
 
   return (
     <section className="chat-panel" aria-labelledby="chat-title">
-      <h2 id="chat-title">Ask AirAlly</h2>
-      <p className="chat-hint">Answers use today's live data for {profile.city} and your household profile.</p>
-      <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation">
+      <div className="chat-head">
+        <img
+          src="/images/airally-mascot.jpg"
+          alt=""
+          aria-hidden="true"
+          width={44}
+          height={44}
+          className="mascot-avatar"
+        />
+        <div>
+          <h2 id="chat-title">Ask AirAlly</h2>
+          <p className="chat-hint">Answers use today&apos;s live data for {profile.city} and your household profile.</p>
+        </div>
+      </div>
+      <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation" tabIndex={0}>
         {turns.map((t, i) => (
-          <p key={i} className={`chat-msg ${t.role}`}>
+          <p key={`${t.role}-${i}`} className={`chat-msg ${t.role}`}>
             <strong>{t.role === "user" ? "You" : "AirAlly"}:</strong> {t.content}
             {t.provider && <small> · via {t.provider}</small>}
           </p>
@@ -48,17 +74,34 @@ export default function ChatPanel({ profile }: { profile: ChatProfile }) {
         {busy && <p className="chat-msg assistant">AirAlly is thinking…</p>}
         <div ref={endRef} />
       </div>
-      {err && <p role="alert" className="alert-banner">{err}</p>}
+      {err && (
+        <p role="alert" className="alert-banner">
+          {err}
+        </p>
+      )}
       {turns.length === 0 && (
-        <div className="chat-suggest">
-          {SUGGESTIONS.map((s) => <button key={s} type="button" className="chat-chip" onClick={() => send(s)}>{s}</button>)}
+        <div className="chat-suggest" role="group" aria-label="Suggested questions">
+          {SUGGESTIONS.map((s) => (
+            <button key={s} type="button" className="chat-chip" disabled={busy} onClick={() => send(s)}>
+              {s}
+            </button>
+          ))}
         </div>
       )}
       <form onSubmit={onSubmit} className="chat-form">
-        <label htmlFor="chat-input" className="sr-only">Your question</label>
-        <input id="chat-input" value={input} onChange={(e) => setInput(e.target.value)} maxLength={500}
-          placeholder="Ask about today's air, e.g. “Is a morning walk okay?”" />
-        <button type="submit" disabled={busy || !input.trim()}>Send</button>
+        <label htmlFor="chat-input" className="sr-only">
+          Your question
+        </label>
+        <input
+          id="chat-input"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          maxLength={500}
+          placeholder="Ask about today's air, e.g. “Is a morning walk okay?”"
+        />
+        <button type="submit" className="chat-send-btn" disabled={busy || !input.trim()}>
+          Send
+        </button>
       </form>
       <small>General guidance only, not medical advice.</small>
     </section>
